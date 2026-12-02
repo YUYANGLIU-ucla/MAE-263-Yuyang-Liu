@@ -1,0 +1,5 @@
+robust design eps=0.01534 s_a=0.290 l_a=0.180, b/b0=1.1410; command 2.4694/L for every corner (set for the nominal design)
+ e_eps   e_s     e_k   | strain N=40   strain N=80   t_close N=80   switched N=80
++0.05  +0.010  +0.05  | 0.999%       1.010%        7.21 ms        1
++0.05  +0.010  -0.05  | 0.993%       1.000%        7.71 ms        1
+total time 39 s
