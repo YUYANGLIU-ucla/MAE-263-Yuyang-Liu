@@ -1,0 +1,10 @@
+stiffness budget alpha* (strain reaches the limit) and least free strain of a bonded layer,
+best patch of each thickness (patch stiffness under both patches, as in cycle.py)
+(<= : the strain limit was not reached for alpha <= 2, so alpha* is a lower bound and the strain an upper bound)
+  h     s_a   l_a   strain at   alpha*   kbar h/2   least free strain [%]
+ [mm]               alpha=0               [%]       thin limit  E_a/E = 20  E_a/E = 1e-3
+0.50   0.28  0.16   0.988 %   0.059    0.734       13.35      13.40      45.38
+0.55   0.26  0.14   0.986 %   0.626    0.843        2.33       2.36      16.93
+0.60   0.26  0.12   0.930 %   >2.000    0.817      <=  1.36     <=  1.46     <= 14.47
+0.70   0.26  0.10   0.814 %   >2.000    0.716      <=  1.19     <=  1.27     <= 12.61
+0.80   0.26  0.10   0.683 %   >2.000    0.582      <=  0.96     <=  1.03     <= 10.23

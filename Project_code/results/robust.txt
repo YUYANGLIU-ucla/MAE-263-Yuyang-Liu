@@ -1,0 +1,43 @@
+nominal final optimum: eps=0.01534 s_a=0.2795 l_a=0.1637
+uncertainty: e_eps 0.05, e_s 0.01, e_k 0.05, e_E 0.1; command (1+0.1) kcrit(nominal)
+
+1. NOMINAL OPTIMUM UNDER UNCERTAINTY (modulus nominal in the table)
+    e_eps   e_s     e_k   | kcrit L  k_act/kcrit  switched  strain [%]  t_close [ms]  F_hold [N]
+   -0.05  -0.010  -0.05  |  2.809    0.978        1       0.943       7.60         0.4869
+   -0.05  -0.010  +0.05  |  2.809    1.081        1       0.994       6.80         0.4869
+   -0.05  +0.010  -0.05  |  2.360    1.165        1       0.948       7.15         0.4869
+   -0.05  +0.010  +0.05  |  2.360    1.287        1       0.995       6.37         0.4869
+   +0.05  -0.010  -0.05  |  2.955    0.930        1       0.989       8.09         0.5128
+   +0.05  -0.010  +0.05  |  2.955    1.028        1       1.052       7.35         0.5128
+   +0.05  +0.010  -0.05  |  2.482    1.108        1       0.975       7.48         0.5128
+   +0.05  +0.010  +0.05  |  2.482    1.224        1       1.014       6.78         0.5128
+   +0.00  +0.000  -0.05  |  2.630    1.045        1       0.958       7.54         0.5000
+   +0.00  +0.000  +0.05  |  2.630    1.155        1       0.992       6.79         0.5000
+   worst case (modulus at its worst): F_hold 0.4382 N, strain 1.052%, t_close 8.53 ms, W 0.3835 mJ; switches in all corners: True
+   quasi-static margin would need delta = 0.242 (corner triggers 2.809, 2.360, 2.955, 2.482; nominal 2.630)
+
+2. (A) R1 BY END SHORTENING: F_hold(eps_F) = 0.5/(1-0.1) -> eps_F = 0.01880; eps_R = eps_F/(1-0.05) = 0.01979 (nominal F_hold 0.5705 N)
+   nominal map at eps_R (60 designs, s_a 0.22-0.4, l_a 0.1-0.3): least strain 1.039% at s_a=0.28, l_a=0.22; 0 designs meet the strain limit even without errors
+
+3. (B) R1 BY WIDTH: at eps = 0.01534 the worst-case holding force is 0.4382 N per b0 = 10 mm, so b/b0 = 1.1410 (b = 11.41 mm)
+   candidates with nominal strain <= 95% of the limit: 12
+   s_a=0.280 l_a=0.180: W_nom 0.3329 mJ, worst case strain 1.022%, t_close 8.74 ms, W 0.4251 mJ, switches True, R2-R4 False  [380 s]
+   s_a=0.290 l_a=0.180: W_nom 0.3691 mJ, worst case strain 0.999%, t_close 9.06 ms, W 0.4668 mJ, switches True, R2-R4 True  [434 s]
+   s_a=0.280 l_a=0.200: W_nom 0.3808 mJ, worst case strain 1.031%, t_close 9.10 ms, W 0.4743 mJ, switches True, R2-R4 False  [487 s]
+   s_a=0.290 l_a=0.200: W_nom 0.4094 mJ, worst case strain 1.011%, t_close 9.10 ms, W 0.5252 mJ, switches True, R2-R4 False  [539 s]
+   s_a=0.280 l_a=0.220: W_nom 0.4342 mJ, worst case strain 0.993%, t_close 9.01 ms, W 0.5397 mJ, switches True, R2-R4 True  [593 s]
+   s_a=0.290 l_a=0.220: W_nom 0.4663 mJ, worst case strain 1.011%, t_close 9.08 ms, W 0.5731 mJ, switches True, R2-R4 False  [645 s]
+   s_a=0.270 l_a=0.240: W_nom 0.4867 mJ, worst case strain 1.049%, t_close 9.65 ms, W 0.5945 mJ, switches True, R2-R4 False  [698 s]
+   s_a=0.280 l_a=0.240: W_nom 0.4970 mJ, worst case strain 1.002%, t_close 9.03 ms, W 0.5971 mJ, switches True, R2-R4 False  [751 s]
+   s_a=0.280 l_a=0.260: W_nom 0.5612 mJ, worst case strain 1.008%, t_close 9.00 ms, W 0.6679 mJ, switches True, R2-R4 False  [806 s]
+   s_a=0.270 l_a=0.260: W_nom 0.5633 mJ, worst case strain 1.005%, t_close 9.57 ms, W 0.7142 mJ, switches True, R2-R4 False  [860 s]
+   s_a=0.270 l_a=0.280: W_nom 0.6513 mJ, worst case strain 1.011%, t_close 9.42 ms, W 0.8641 mJ, switches True, R2-R4 False  [913 s]
+   s_a=0.270 l_a=0.300: W_nom 0.7567 mJ, worst case strain 1.019%, t_close 9.39 ms, W 1.0158 mJ, switches True, R2-R4 False  [962 s]
+   robust design (B): eps=0.01534 s_a=0.290 l_a=0.180, b/b0 = 1.1410; worst case W 0.5326 mJ (nominal optimum 0.3835 mJ at b0), strain 0.999%, t_close 9.06 ms, F_hold 0.5000 N
+
+13 robust evaluations, 962 s
+
+MONTE CARLO (uniform samples in the uncertainty box)
+nominal (b/b0 = 1.000): 25/60 realizations meet all requirements; switched 60/60, F_hold>=F_req 30/60, strain<=lim 49/60, t_close<=T_max 60/60; largest strain 1.038%
+robust (b/b0 = 1.141): 60/60 realizations meet all requirements; switched 60/60, F_hold>=F_req 60/60, strain<=lim 60/60, t_close<=T_max 60/60; largest strain 0.991%
+(599 s)
