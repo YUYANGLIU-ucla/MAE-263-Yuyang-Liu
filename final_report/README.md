@@ -8,11 +8,9 @@ and stays below 1% bending strain with the least actuator work.
 
 ## Contents of this folder
 
-| File | What it is |
 |---|---|
 | `FinalReport.pdf` | Final report (8 pages, IEEE conference template): model, algorithms, results, verification and discussion |
 | `Presentation.pdf` | Slides of the 10-minute final presentation (12 slides) |
-| `README.md` | This file: links to all reports and how to run the code |
 
 `FinalReport.pdf` and `Presentation.pdf` are the submission files. The
 simulation code is not in this folder; it is in
