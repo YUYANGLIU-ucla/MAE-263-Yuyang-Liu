@@ -1,6 +1,22 @@
 # Final report
 
-`FinalReport.pdf` and `Presentation.pdf` are the submission files.
+MAE 263F course project (Fall 2026), Yuyang Liu: a bistable buckled strip
+used as a fast soft gripper. A planar discrete elastic rod model is used to
+choose where an actuator patch should sit on the strip, how long it should
+be and how to drive it, so that the strip closes within 10 ms, holds 0.5 N
+and stays below 1% bending strain with the least actuator work.
+
+## Contents of this folder
+
+| File | What it is |
+|---|---|
+| `FinalReport.pdf` | Final report (8 pages, IEEE conference template): model, algorithms, results, verification and discussion |
+| `Presentation.pdf` | Slides of the 10-minute final presentation (12 slides) |
+| `README.md` | This file: links to all reports and how to run the code |
+
+`FinalReport.pdf` and `Presentation.pdf` are the submission files. The
+simulation code is not in this folder; it is in
+[`Project_code/`](../Project_code/) at the top of the repository.
 
 ## Reports and code
 
