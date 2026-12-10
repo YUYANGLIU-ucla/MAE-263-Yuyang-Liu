@@ -1,0 +1,956 @@
+% MAE 263F final report -- Yuyang Liu
+% Compile with pdflatex (twice). Needs ieeeconf.cls, schematic.tex, bib.tex and figures/.
+\documentclass[letterpaper,10pt,conference]{ieeeconf}
+\IEEEoverridecommandlockouts
+\overrideIEEEmargins
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,booktabs}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage[hidelinks]{hyperref}
+\usetikzlibrary{arrows.meta,patterns}
+\newcommand{\vct}[1]{\boldsymbol{#1}}
+\newcommand{\repo}{\url{https://github.com/YUYANGLIU-ucla/MAE-263-Yuyang-Liu}}
+\algrenewcommand\algorithmicrequire{\textbf{Input:}}
+\algrenewcommand\algorithmicensure{\textbf{Output:}}
+
+\title{\LARGE\bf Pulse-Driven Snap-Through of a Bistable Buckled Strip:\\
+Actuator Placement for a Fast Soft Gripper}
+\author{Yuyang Liu\\
+MAE 263F: Mechanics of Flexible Structures \& Soft Robots, Final Project Report\\
+University of California, Los Angeles}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+\pagestyle{empty}
+
+\begin{abstract}
+Bistable buckled strips can make a soft gripper close in a few
+milliseconds and stay closed without power. I used a planar discrete
+elastic rod (DER) model to decide where to put the actuator on such a
+strip and how to drive it. The strip is clamped at both ends and buckled
+by end shortening. A bonded patch with a commanded natural curvature
+makes it snap from the open to the closed state. The design has to close
+within 10~ms, hold 0.5~N, and keep the bending strain below 1\%, with as
+little actuator work as possible. I checked the model against the
+elastica, published snap-through results, and mesh and time-step
+refinement. The largest strain can occur in the vibration after the
+strip has closed, and switching the actuator off at the end of the
+stroke works better than holding it on. The final design has a patch of
+length $0.164L$ centered at $0.28L$. It closes in 7.2~ms, holds 0.50~N,
+reaches 0.97\% strain, and needs 0.29~mJ of actuator work, about 12
+times less than a centered patch. With manufacturing errors it meets all
+requirements in 25 of 60 random cases; a 14\% wider strip meets them in
+all 60. A laminate model of a bonded actuator layer shows that the strain
+limit lets the layer stiffen the patch by only 11\%, so the layer needs
+at least 7.3\% free strain. Slightly thicker strips need less work and
+much less actuator strain, but they open less.
+\end{abstract}
+
+\section{Introduction and Motivation}
+\label{sec:intro}
+Soft grippers can handle delicate objects safely \cite{rus}, but soft
+actuators are usually slow \cite{tang}, and a gripper driven by
+pressure or current needs power for as long as it holds. A bistable
+structure holds either state without power \cite{chi}. The Venus flytrap
+closes with a snap-through instability: its leaf jumps from one curved
+shape to another in a fraction of a second \cite{forterre}. Snap-through
+has since been used in flytrap-like robots \cite{kim}, fast soft robots
+\cite{tang}, and many other bistable actuators \cite{chi}. A
+clamped--clamped buckled strip is one of the simplest bistable elements.
+It is the element studied here.
+
+The statics of buckled strips is well studied. Vangbo \cite{vangbo} and
+Cazottes et al.\ \cite{cazottes} modeled the force needed to switch a
+buckled beam, Camescasse et al.\ \cite{camescasse} used the elastica,
+and Yan et al.\ \cite{yan} gave closed-form critical forces for
+off-center loads. Cleary and Su \cite{cleary} switched a beam with an
+end moment. Pandey et al.\ \cite{pandey} studied the dynamics of
+snapping arches, and Gomez et al.\ \cite{gomez} showed that the snap
+slows down near the threshold. Discrete elastic rods \cite{bergou,jawed}
+and their planar versions \cite{goldberg,huang} simulate such structures
+and soft robots efficiently; they are the method of this course.
+
+In a gripper the actuator is usually a layer bonded to part of the
+strip, for example a shape memory alloy wire or a bimorph. It changes
+the natural curvature of that part. The studies above mostly load the
+strip with a point force or an end moment and look at quasi-static
+switching. A gripper also depends on the dynamics: after the snap the
+strip can bounce back, keep vibrating, or strain too much. This project
+asks where the patch should be, how long it should be, and how it should
+be driven, so that the strip closes within 10~ms, holds 0.5~N, and stays
+below 1\% strain with the least actuator work. The main results are:
+(i) the largest strain can occur in the vibration after closing, so the
+simulation has to continue after the snap; (ii) the actuator should be
+switched off at the end of the stroke instead of being held on; (iii)
+the best patch sits near the quarter point and needs 12 times less work
+than a centered one; and (iv) a slightly wider strip keeps the design
+within the requirements under manufacturing errors.
+
+Section~\ref{sec:problem} states the problem, Section~\ref{sec:model}
+describes the model and the algorithms, Section~\ref{sec:results} gives
+the results, Section~\ref{sec:verif} the verification, and
+Section~\ref{sec:discussion} the discussion and conclusion. The code is
+in the class repository at \repo. The README at the top of the
+repository explains how to run it and links to all reports.
+
+\section{Problem Statement}
+\label{sec:problem}
+The strip has a free length $L=100$~mm, width $b=10$~mm, and thickness
+$h=0.5$~mm. Its Young's modulus $E=3$~GPa and density
+$\rho=1380$~kg/m$^3$ were chosen for a stiff polymer sheet. The strip
+lies in a horizontal plane, so gravity does not load it. Both ends are
+clamped, and the right clamp is moved toward the left one by
+$\Delta L=\varepsilon L$. The strip buckles into an arch of height
+$w_0$, the open state; its mirror image is the closed state
+(Fig.~\ref{fig:model}). An actuator patch centered at $s_aL$ with length
+$\ell_aL$ is bonded to the strip. Switching it on changes the natural
+curvature of the strip under it. Above a critical value the open state
+becomes unstable and the strip snaps.
+
+\begin{figure}[!t]
+\centering
+\input{schematic.tex}
+\caption{The strip, drawn with the patch of the final design. Both ends
+are clamped and the strip is buckled by the end shortening $\Delta L$;
+dots are nodes. The patch, centered at $s_aL$ with length $\ell_aL$, has
+a commanded natural curvature. A probe force $F$ at the midpoint
+measures the holding force.}
+\label{fig:model}
+\end{figure}
+
+The design variables are $\vct{d}=(\varepsilon,s_a,\ell_a)$. The
+requirements come from a small gripper. The strip must close within
+10~ms of the command, hold an object that pushes back with 0.5~N at its
+midpoint, and keep the bending strain below 1\% at all times so that the
+polymer stays elastic. Among the designs that meet these requirements,
+the one with the least actuator work is chosen:
+\begin{equation}
+\begin{aligned}
+\min_{\vct{d}}\;& W_{\rm act}(\vct{d})\\
+\text{s.t.}\;& F_{\rm hold}\ge0.5~\text{N},\;\;
+t_{\rm close}\le10~\text{ms},\\
+&\epsilon_{\max}\le1\%,\;\;\text{the strip ends closed}.
+\end{aligned}
+\label{eq:problem}
+\end{equation}
+Section~\ref{sec:measures} defines $W_{\rm act}$, $F_{\rm hold}$,
+$t_{\rm close}$, and $\epsilon_{\max}$. The damping ratio and the
+command level are fixed.
+
+\section{Model and Simulation Algorithm}
+\label{sec:model}
+\subsection{Discrete Elastic Rod Model}
+The centerline has $N$ edges of length $\Delta l=L/N$ between the clamps
+and one edge inside each clamp, so it has $N+3$ nodes
+$\vct{x}_k=(x_k,y_k)$ and the degrees of freedom (DOFs)
+$\vct{q}\in\mathbb{R}^{2(N+3)}$. Fixing the two nodes of each clamped
+edge fixes the position and the slope at both ends. The elastic energy
+is the discrete stretching and bending energy of the course notes
+\cite{course},
+\begin{equation}
+E=\sum_k\frac{EA\,\Delta l}{2}(\lambda_k-1)^2
++\sum_k\frac{EI}{2\,l_k}\left(\kappa_k-\kappa_k^0\right)^2,
+\label{eq:energy}
+\end{equation}
+with $EA=Ebh$, $EI=Ebh^3/12$, edge stretch $\lambda_k$, discrete
+curvature $\kappa_k=2\tan(\phi_k/2)$ of the turning angle $\phi_k$ at
+interior node $k$, and Voronoi length $l_k$. At the two clamp nodes,
+half of the Voronoi cell lies inside the rigid clamp, so
+$l_k=\Delta l/2$ there. Without this correction the buckling load
+converges only at first order and is 5\% low at $N=40$. For a command
+$\bar\kappa_a(t)$ (in 1/m), node $k$ gets the natural curvature
+$\kappa_k^0=\bar\kappa_a\,a_k$, where $a_k$ is the length of its Voronoi
+cell inside the patch $[s_a-\ell_a/2,\,s_a+\ell_a/2]\,L$. The actuation
+then changes smoothly with $s_a$ and $\ell_a$.
+
+\subsection{Equations of Motion and Time Integration}
+With lumped masses $\vct{M}$ and mass-proportional damping
+$\vct{C}=\gamma\vct{M}$, the free DOFs obey
+\begin{equation}
+\vct{M}\ddot{\vct{q}}+\gamma\vct{M}\dot{\vct{q}}+\nabla E(\vct{q},t)
+=\vct{F}_{\rm ext},
+\label{eq:eom}
+\end{equation}
+where the time dependence comes from $\kappa^0(t)$ and
+$\vct{F}_{\rm ext}$ is an optional probe force. The damping ratio
+$\zeta$ of the lowest mode, with frequency $\omega_1=44.36/t^*$, sets
+$\gamma=2\zeta\omega_1$; $\zeta=0.02$ unless stated otherwise. The
+bending time scale is $t^*=L^2\sqrt{\rho bh/EI}=47$~ms.
+
+The implicit Euler method from the course removes energy numerically. At
+$\Delta t=t^*/4000$ it removed 37.5\% of the elastic energy released in a
+snap, enough to hide the vibration that this project is about. I
+therefore used the trapezoidal rule (the average acceleration method of
+Newmark \cite{newmark}),
+\begin{equation}
+\begin{aligned}
+\vct{q}^{n+1}&=\vct{q}^{n}+\tfrac{\Delta t}{2}\left(\vct{v}^{n}+\vct{v}^{n+1}\right),\\
+\vct{M}\tfrac{\vct{v}^{n+1}-\vct{v}^{n}}{\Delta t}
+&=-\tfrac12\left(\nabla E^{n}+\nabla E^{n+1}\right)
+-\tfrac{\gamma}{2}\vct{M}\left(\vct{v}^{n}+\vct{v}^{n+1}\right),
+\end{aligned}
+\label{eq:trap}
+\end{equation}
+where $\nabla E^{n}$ uses the command at $t^{n}$. Newton's method solves
+\eqref{eq:trap} for $\vct{q}^{n+1}$ with the Jacobian
+$\frac12(\nabla^2E)_{\rm ff}+(2/\Delta t^2+\gamma/\Delta t)\vct{M}_{\rm ff}$
+on the free DOFs. If Newton fails, the step is split into two half steps,
+up to eight times. The gradient and Hessian of \eqref{eq:energy} are the
+planar formulas of the course routines \texttt{gradEs}, \texttt{hessEs},
+\texttt{gradEb}, and \texttt{hessEb} \cite{course}, rewritten for all
+nodes at once with NumPy and checked against the original routines
+(Table~\ref{tab:verif}). The design study uses $N=40$ and
+$\Delta t=t^*/4000=11.75~\mu$s.
+
+\subsection{Statics, Stability, and Energy Barrier}
+Static equilibria come from Newton's method with a backtracking line
+search. An equilibrium is stable if the smallest eigenvalue
+$\lambda_{\min}$ of the free Hessian is positive. The energy barrier
+$\Delta E_b$ between the open and the closed state (actuator off) comes
+from an indentation path: the midpoint height is prescribed from $w_0$ to
+$-w_0$ and the other DOFs are relaxed. When the symmetric branch becomes
+unstable, the state is pushed along the unstable eigenvector, with
+amplitudes up to $0.05L$, until Newton reaches the stable asymmetric
+branch. The highest energy on this branch, where the midpoint force is
+zero, is the asymmetric saddle. It is the lowest pass between the two
+states, and $\Delta E_b$ is its energy above the open state. It agrees
+within 0.4\% with the two-mode estimate $(P_2-P_1)\Delta L$, where $P_1$
+and $P_2$ are the first symmetric and antisymmetric buckling loads.
+
+\subsection{Closing Action and Measures}
+\label{sec:measures}
+\textit{Trigger and pulse command.} The trigger curvature
+$\bar\kappa_{\rm trig}$, at which the open state loses stability, is
+found by raising the command in static steps and checking stability, for
+both signs of the command; the sign with less work is kept. The command
+then rises to $(1+\delta)\bar\kappa_{\rm trig}$, with $\delta=0.1$, in
+$t_r=0.02t^*=0.94$~ms. A step command gave a peak strain of 1.25\% at
+$N=40$ and 1.46\% at $N=80$, so the result depended on the mesh. With
+the 0.94~ms ramp the peak strain was 1.03--1.04\% from $N=40$ to $160$
+(command held). The command is switched off at the end of the stroke,
+the first time the midpoint velocity changes sign on the closed side, and
+it falls to zero in 0.94~ms. Algorithm~\ref{alg:close} lists one closing
+simulation.
+
+\textit{Energy criterion.} After the switch-off, the residual energy
+above the closed state is
+\begin{equation}
+E_{\rm res}=T+E(\vct{q};\kappa^0=0)-E(\vct{q}_c),
+\label{eq:eres}
+\end{equation}
+with kinetic energy $T$ and closed state $\vct{q}_c$. The closed state
+counts as guaranteed at the first time $t_{\rm safe}$ when the command
+is zero, the midpoint is on the closed side of the clamp line, and
+$E_{\rm res}<\Delta E_b$. With the actuator off, damping can only lower
+the energy, and a return to the open state has to pass the saddle, which
+costs $\Delta E_b$. The midpoint crossing is a simple indicator that the
+strip is near the closed state.
+
+\textit{Measures.} The actuator work up to the trigger is
+\begin{equation}
+W_{\rm act}=\int\sum_{k}\Big\langle\frac{EI}{l_k}
+\left(\kappa_k^0-\kappa_k\right)\mathrm{d}\kappa_k^0\Big\rangle_{+},
+\label{eq:work}
+\end{equation}
+where $\langle\cdot\rangle_+$ keeps only positive increments, because an
+actuator cannot store the energy that the strip gives back to part of
+the patch. The holding force $F_{\rm hold}$ is the midpoint force at
+which the closed arch snaps back; by symmetry it equals the snap-through
+force of the open arch. The closing time $t_{\rm close}$ is the time of
+the end of the stroke. The midterm report planned to constrain a
+settling time. I report it but do not constrain it: with the pulse, the
+energy criterion guarantees the closed state about 1~ms after the end of
+the stroke, and the settling time depends mostly on the assumed damping
+(Section~\ref{sec:pulse}). The largest bending strain
+$\epsilon_{\max}=\max h|\kappa_k|/(2l_k)$ is taken over the quasi-static
+ramp to the trigger and over the whole closing action, from the command
+until $t_{\rm safe}+T_{\rm ring}$. The extra time $T_{\rm ring}=0.5t^*=24$~ms
+covers the vibration after the switch-off (Section~\ref{sec:ringing}).
+To check this window, I ran the final design and 20 designs around it
+for $4t^*$. In 11 of the 21 runs the largest strain came after
+$t_{\rm safe}$, at most $0.086t^*$ (4.1~ms) later, so $T_{\rm ring}$
+missed none of the peaks.
+
+\begin{algorithm}[!t]
+\caption{Closing action with a pulse}
+\label{alg:close}
+\begin{algorithmic}[1]
+\Require open state $\vct{q}_o$, patch weights $\vct{a}$, command
+$\bar\kappa=\sigma(1+\delta)\bar\kappa_{\rm trig}$, barrier $\Delta E_b$
+\Ensure $t_{\rm close}$, $t_{\rm safe}$, $\epsilon_{\max}$, history
+\State $\vct{q}\gets\vct{q}_o$, $\vct{v}\gets\vct{0}$,
+$t_{\rm off}\gets\infty$
+\While{$t<t_{\max}$ and not ($t_{\rm safe}$ found and
+$t\ge t_{\rm safe}+T_{\rm ring}$)}
+  \State level $r(t)$: ramp up in $t_r$; ramp down in $t_r$ after
+  $t_{\rm off}$
+  \State trapezoidal step \eqref{eq:trap} with
+  $\kappa^0=r\,\bar\kappa\,\vct{a}$ (halve on failure)
+  \State $\epsilon_{\max}\gets\max(\epsilon_{\max},\epsilon(\vct{q}))$
+  \If{midpoint on the closed side and its velocity changes sign, first
+  time}
+    \State $t_{\rm close}\gets t$; $t_{\rm off}\gets t$
+  \EndIf
+  \If{$r=0$, midpoint on the closed side, $E_{\rm res}<\Delta E_b$,
+  first time}
+    \State $t_{\rm safe}\gets t$
+  \EndIf
+\EndWhile
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Design Search}
+Section~\ref{sec:space} shows that $W_{\rm act}$ and $\epsilon_{\max}$
+both grow with $\varepsilon$, while $F_{\rm hold}$ depends on
+$\varepsilon$ only. The optimum of \eqref{eq:problem} therefore lies at
+the smallest end shortening $\varepsilon_{\min}$ with
+$F_{\rm hold}=0.5$~N. The search (Algorithm~\ref{alg:search}) fixes
+$\varepsilon=\varepsilon_{\min}$, found by regula falsi, evaluates a map
+over $s_a$ and $\ell_a$, and refines the best feasible point with the
+Nelder--Mead method \cite{nelder}. A finer mesh then checks the result.
+Its strain can be a few percent higher, so the strain limit of the
+$N=40$ search is divided by the largest ratio $\rho$ of $N=80$ to $N=40$
+strain found among the checked candidates.
+
+\begin{algorithm}[!t]
+\caption{Design search at the smallest end shortening}
+\label{alg:search}
+\begin{algorithmic}[1]
+\State $\varepsilon_{\min}\gets$ regula falsi on
+$F_{\rm hold}(\varepsilon)=0.5$~N
+\State Evaluate a map of $(s_a,\ell_a)$ at $\varepsilon_{\min}$
+(buckle, trigger for $\sigma=\pm1$, Alg.~\ref{alg:close})
+\State $\rho\gets1$
+\Repeat
+  \State Nelder--Mead on $W_{\rm act}/W_{\rm ref}$ + penalties, with
+  $\epsilon_{\max}\le\epsilon_{\rm lim}/\rho$, from the best feasible map
+  point; restart once
+  \State Evaluate the optimum again with $N=80$, $\Delta t=t^*/8000$
+  \State $\rho\gets\max(\rho,\;\epsilon_{\max}^{N=80}/\epsilon_{\max}^{N=40})$
+\Until{the $N=80$ result meets all requirements}
+\end{algorithmic}
+\end{algorithm}
+
+\section{Results}
+\label{sec:results}
+\subsection{The Strain Peak Comes After Closing}
+\label{sec:ringing}
+My first version of the final search counted the strain only until
+$t_{\rm safe}$. Its optimum, $s_a=0.270$ and $\ell_a=0.165$ at
+$\varepsilon_{\min}$, had $\epsilon_{\max}=0.997\%$, just within the
+limit. Figure~\ref{fig:ring} shows the same closing simulated for longer.
+After the switch-off the strip keeps vibrating. The strain peaks at
+1.05\% at 11.6~ms, about 4~ms after the closed state was guaranteed.
+Bending waves travel back and forth along the strip, and the largest
+curvature moves from node to node. The midterm optimum ($s_a=0.269$,
+$\ell_a=0.136$), whose strain had been measured on the quasi-static ramp
+only, reaches 1.16\% during the snap itself.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.92\columnwidth]{figures/final_ringing.pdf}
+\caption{Largest bending strain along the strip versus time for the
+optimum of the first final search (strain counted until $t_{\rm safe}$
+only); pulse command, $\zeta=0.02$, $N=40$. Dotted lines: switch-off
+and $t_{\rm safe}$; dashed line: strain limit.}
+\label{fig:ring}
+\end{figure}
+
+\subsection{Pulse Versus Held Command}
+\label{sec:pulse}
+Figure~\ref{fig:hold} compares a held command with the pulse for the
+final design. With the command held ($\zeta=0.02$), the strip snaps,
+bounces back to $+0.83w_0$, and is still vibrating after 141~ms. It
+vibrates about $-0.66w_0$ instead of $-w_0$ because the patch keeps
+bending it, so the gripper never closes fully. The pulse is switched off
+at the end of the stroke, 7.2~ms after the command, with
+$E_{\rm res}=0.88\Delta E_b$. The closed state is guaranteed from
+8.1~ms, and the strip settles within 5\% of the closed shape after
+89~ms. The peak strain drops from 1.05\% (held) to 0.97\%.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.92\columnwidth]{figures/closing_hold_vs_pulse.pdf}
+\caption{Midpoint height of the final design for two damping ratios.
+(a) Command held. (b) Command switched off at the end of the stroke.}
+\label{fig:hold}
+\end{figure}
+
+The timing of the switch-off matters (Fig.~\ref{fig:release}a).
+Switched off in the middle of the snap, before about 6.6~ms, the strip
+still closes, but it moves freely with up to $2.2\Delta E_b$ of residual
+energy and the strain reaches 1.18--1.90\%. Switched off at 10.3~ms or
+later, during the bounce, it snaps back open. Between 6.6 and 8.5~ms the
+strain stays near 1\%: 0.975\% at 6.6~ms, 0.973\% at the end of the
+stroke (7.2~ms), 1.006\% at 7.5~ms, and 1.039\% at 8.5~ms. At 9.4~ms it
+is already 1.63\%. The end-of-stroke rule lands in this window and needs
+only the sign of the midpoint velocity. For $\zeta\ge0.02$ the pulse also
+settles faster (Fig.~\ref{fig:release}b): 89~ms against more than
+141~ms at $\zeta=0.02$, 23~ms against 64~ms at $\zeta=0.05$, and 28~ms
+against 30~ms at $\zeta=0.1$, where the held strip rests at $-0.68w_0$.
+At $\zeta=0.01$ neither settles within 141~ms.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.92\columnwidth]{figures/closing_release.pdf}
+\caption{(a) Residual energy at the switch-off versus switch-off time,
+$\zeta=0.02$; dotted line: end of the stroke. (b) Time to settle within
+5\% of the closed shape versus damping ratio; open symbols: not settled
+within 141~ms.}
+\label{fig:release}
+\end{figure}
+
+\subsection{Design Space}
+\label{sec:space}
+I evaluated a grid of 357 designs with the final measures:
+$\varepsilon\in\{0.5,1,1.5,2,3,4,5\}\%$, $s_a$ from $\ell_a/2$ to 0.5
+in steps of 0.025 (by symmetry $s_a>0.5$ is not needed), and
+$\ell_a\in\{0.1,0.2,0.3\}$. Figure~\ref{fig:maps} shows the three
+measures for $\ell_a=0.2$. Of the 357 designs, 350 switch. The other
+seven, all at $s_a=0.15$, return to the open state when the actuator is
+turned off. No grid design meets all requirements. The designs with
+$\varepsilon\le1.5\%$ hold at most 0.494~N, and every design with
+$\varepsilon\ge2\%$ exceeds 1\% strain (the smallest value is 1.08\%).
+In all 298 pairs of grid neighbors in $\varepsilon$ with the same patch,
+both $W_{\rm act}$ and $\epsilon_{\max}$ increase with $\varepsilon$, and
+the holding force depends on $\varepsilon$ only. The feasible designs
+must lie in the narrow band $1.53\%\le\varepsilon<2\%$, and the optimum
+is at $\varepsilon_{\min}=1.534\%$, where $F_{\rm hold}=0.5$~N exactly.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/final_maps.pdf}
+\caption{Design grid with the final measures, $\ell_a=0.2$, $N=40$:
+(a) actuator work on a log scale, (b) largest strain over the closing
+action, and (c) closing time. Dots: strain over 1\%; crosses: the strip
+returns to the open state.}
+\label{fig:maps}
+\end{figure*}
+
+Two trends of the midterm study still hold. The work is lowest just
+past the quarter point of the arch, where the strip already curves the
+way the patch pushes it, and highest for a centered patch. The closing
+time, 4.7--10.9~ms, exceeds 10~ms only for six designs far from the
+optimum. The strain behaves differently (Fig.~\ref{fig:strain}). At
+$\varepsilon=1.5\%$, 36 of the 49 switching designs stay below 1\% over
+the quasi-static ramp, which was the measure of the midterm report. Over
+the whole closing action the strain rises by 0.17--0.97 percentage
+points. Only six designs then stay below 1\%, all with
+$s_a=0.275$--$0.35$ and $\ell_a\ge0.2$.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.92\columnwidth]{figures/final_strain.pdf}
+\caption{Largest bending strain at $\varepsilon=1.5\%$ versus patch
+position. (a) Quasi-static ramp to the trigger (the measure of the
+midterm report). (b) Whole closing action, including the vibration.}
+\label{fig:strain}
+\end{figure}
+
+\subsection{Final Design}
+\label{sec:final}
+Figure~\ref{fig:mapmin} shows 143 designs at $\varepsilon_{\min}$; 51 of
+them meet all requirements. The cheapest feasible designs form a narrow
+valley, because shorter or more central patches need less work but
+strain too much. Nelder--Mead started from the best map point and used
+54 evaluations. Its optimum, $s_a=0.272$ and $\ell_a=0.163$, needs
+0.271~mJ but reaches 1.018\% strain on the finer mesh. With the margin
+$\rho=1.026$ the search gave the final design, $s_a=0.280$ and
+$\ell_a=0.164$ (Table~\ref{tab:opt}).
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.92\columnwidth]{figures/final_map_eps_min.pdf}
+\caption{Actuator work over patch position and length at
+$\varepsilon_{\min}=1.534\%$ ($F_{\rm hold}=0.5$~N), $N=40$. Dots: strain
+over the limit; star: final design.}
+\label{fig:mapmin}
+\end{figure}
+
+\begin{table}[!t]
+\caption{Final and Reference Designs at $\varepsilon_{\min}=1.534\%$
+($F_{\rm hold}=0.50$~N; $N=40$ unless stated)}
+\label{tab:opt}
+\centering
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Design & $s_a$ & $\ell_a$ & $W_{\rm act}$ & $\epsilon_{\max}$ & $t_{\rm close}$\\
+ & & & (mJ) & (\%) & (ms)\\
+\midrule
+Final & 0.280 & 0.164 & 0.290 & 0.973 & 7.17\\
+\quad $N=80$, $\Delta t=t^*/8000$ & 0.280 & 0.164 & 0.294 & 0.998 & 7.19\\
+Search without margin & 0.272 & 0.163 & 0.271 & 0.998 & 6.85\\
+\quad $N=80$ & 0.272 & 0.163 & 0.270 & 1.018 & 6.83\\
+First search (strain to $t_{\rm safe}$) & 0.270 & 0.165 & 0.269 & 1.047 & 6.67\\
+Midterm optimum & 0.269 & 0.136 & 0.197 & 1.156 & 6.43\\
+Patch at $s_a=0.35$ & 0.350 & 0.164 & 0.673 & 1.103 & 8.38\\
+Centered patch & 0.500 & 0.164 & 3.56 & 1.742 & 5.42\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The final design needs 0.290~mJ of actuator work, 14.8\% of the 1.95~mJ
+barrier. The same patch at the center needs 12 times more and strains
+too much (1.74\%). The final design holds 0.50~N (0.503~N at $N=80$)
+and closes in 7.2~ms. Figure~\ref{fig:final}(a) shows how it closes: the
+patch side dips first, and the dent then moves across to the other side.
+The design sits on the strain limit. Moving the patch by $-0.01$ raises
+the strain to 1.05\%, and shortening it by 0.02 raises it to 1.07\%.
+Moving it by $+0.01$ or lengthening it by 0.02 raises the work by 14\%
+and 17\%. A larger overdrive also costs strain: $\delta=0.2$ gives
+1.07\% and closes in 6.4~ms, while $\delta=0.05$ gives 0.96\% and closes
+in 7.5~ms.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.92\columnwidth]{figures/final_optimum.pdf}
+\caption{Final design. (a) Shapes during the pulse closing (thick line:
+patch); dashed line: closed state. (b) Midpoint height for two damping
+ratios; dotted line: end of the stroke.}
+\label{fig:final}
+\end{figure}
+
+\subsection{Manufacturing Errors}
+\label{sec:robust}
+The final design meets two constraints with no margin, so I evaluated it
+with errors: $\pm5\%$ in end shortening, $\pm1$~mm in patch position,
+$\pm5\%$ in the actuator curvature (with the command set for the nominal
+design), and $\pm10\%$ in Young's modulus. The modulus scales the force
+and the work but not the strain, so it is applied after the simulation.
+At the corners of this error box the strip always switches, but the
+holding force drops to 0.44~N and the strain rises to 1.05\%
+(Table~\ref{tab:robust}). In a Monte Carlo study with 60 uniform samples,
+only 25 meet all requirements (Fig.~\ref{fig:mc}). Thirty hold less than
+0.5~N and 11 strain too much.
+
+\begin{table}[!t]
+\caption{Worst Case over the Error Box and Monte Carlo Success}
+\label{tab:robust}
+\centering
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Design & $F_{\rm hold}$ & $\epsilon_{\max}$ & $t_{\rm close}$ & $W_{\rm act}$ & MC\\
+ & (N) & (\%) & (ms) & (mJ) & pass\\
+\midrule
+Final, $b=10$~mm & 0.438 & 1.052 & 8.53 & 0.384 & 25/60\\
+Wide strip, $b=11.41$~mm & 0.500 & 0.999 & 9.06 & 0.533 & 60/60\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+I tried two ways to get the force back. Raising the end shortening to
+$\varepsilon=1.98\%$ gives 0.5~N in the worst case, but at that end
+shortening none of 60 mapped patches stays below 1\% strain even without
+errors (the smallest is 1.04\%). A wider strip works better. In this
+planar model the width scales the force and the work but not the strain
+or the timing, so $b=11.41$~mm (14\% wider) gives 0.5~N in the worst
+case. Of 12 candidate patches, two meet all requirements in the worst
+case. The cheaper one, $s_a=0.29$ and $\ell_a=0.18$, keeps the
+worst-case strain at 0.999\% and closes within 9.1~ms. It needs
+0.42~mJ nominally, 45\% more than the final design, and all 60 Monte
+Carlo samples meet the requirements (largest strain 0.991\%). On the
+$N=80$ mesh its worst-case strain is 1.010\%.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.92\columnwidth]{figures/robust_montecarlo.pdf}
+\caption{Monte Carlo study with 60 samples of the errors: holding force
+versus largest strain for the final design ($b=10$~mm) and the wide
+strip ($b=11.41$~mm, $s_a=0.29$, $\ell_a=0.18$). Legend: share of
+samples that meet all requirements. Dashed lines: requirements.}
+\label{fig:mc}
+\end{figure}
+
+\subsection{Reopening and Patch Stiffness}
+A one-way actuator bends the strip in one direction only, so reopening
+needs a second patch B at $1-s_a$ on the opposite face. Reflecting the
+strip about the clamp line and about its midpoint maps the closing by
+patch A onto the opening by patch B, so both should cost the same. In
+the simulation (Fig.~\ref{fig:cycle}) both strokes take 7.17~ms and need
+0.2897~mJ, with a relative difference of $1.5\times10^{-15}$, and the
+reopened strip matches the initial state to $2\times10^{-16}L$. Driven
+from the same face, patch B cannot reopen the strip: no instability
+occurs up to $\bar\kappa_aL=40$.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.92\columnwidth]{figures/cycle_open_close_open.pdf}
+\caption{Open--close--open cycle of the final design: closing by patch
+A, then reopening by patch B at $1-s_a$ on the opposite face (pulse
+commands, $\zeta=0.02$).}
+\label{fig:cycle}
+\end{figure}
+
+The bonded patches also make the strip stiffer. I modeled this with a
+factor $1+\alpha$ on the bending stiffness under both patches
+(Table~\ref{tab:alpha}). A stiffer patch raises the holding force, but
+it also raises the strain; $\alpha=0.25$ already gives 1.08\%. The cycle
+stays symmetric ($W_A=W_B=0.363$~mJ at $\alpha=1$).
+Section~\ref{sec:actuator} finds how much stiffness the strain limit
+allows and what that means for a real actuator.
+
+\begin{table}[!t]
+\caption{Effect of Patch Stiffness on the Final Design}
+\label{tab:alpha}
+\centering
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+$\alpha$ & $F_{\rm hold}$ (N) & $\bar\kappa_{\rm trig}L$ & $W_{\rm act}$ (mJ) & $\epsilon_{\max}$ (\%) & $t_{\rm close}$ (ms)\\
+\midrule
+0 & 0.500 & 2.63 & 0.290 & 0.97 & 7.17\\
+0.25 & 0.602 & 2.79 & 0.317 & 1.08 & 6.26\\
+0.5 & 0.688 & 2.90 & 0.337 & 1.06 & 5.86\\
+1 & 0.824 & 3.04 & 0.363 & 1.26 & 5.27\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{What the Command Asks of an Actuator}
+\label{sec:actuator}
+In the model the patch is an ideal source of natural curvature. To see
+what a real actuator would need, I took the command of the final design,
+$\bar\kappa=1.1\,\bar\kappa_{\rm trig}=28.9$~m$^{-1}$ (radius 34.6~mm)
+over the 16.4~mm patch, and asked which bonded layer of active material
+could produce it (\texttt{actuator.py}). On the 0.5~mm strip this
+curvature is a surface strain of $\bar\kappa h/2=0.72\%$. Holding the
+patch straight against it would take a moment $EI\bar\kappa=9.0$~N\,mm.
+Delivering 0.29~mJ in the 0.94~ms ramp takes a mean power of 0.31~W.
+
+A layer of thickness $t_a$ and modulus $E_a$ bonded to one face, with a
+free actuation strain $\epsilon_a$ (the strain it reaches with no load),
+turns the strip under it into a two-layer laminate. Classical lamination
+theory gives its free curvature and its bending stiffness,
+\begin{equation}
+\kappa_f=\frac{AM^*-BN^*}{AD-B^2},\qquad
+1+\alpha=\frac{D-B^2/A}{Eh^3/12},
+\label{eq:lam}
+\end{equation}
+where $A=\sum E_it_i$, $B=\sum E_i(z_{i+1}^2-z_i^2)/2$ and
+$D=\sum E_i(z_{i+1}^3-z_i^3)/3$ are the stretching, coupling and bending
+stiffnesses per unit width ($z$ measured from the free face of the
+strip), and $N^*=E_at_a\epsilon_a$ and
+$M^*=E_a\epsilon_a[(h+t_a)^2-h^2]/2$ are the force and moment of the
+free strain. In the beam model the laminate becomes a natural curvature
+$\kappa_f$ and a stiffness factor $1+\alpha$ under the patch.
+Eq.~(\ref{eq:lam}) agrees with Timoshenko's bimetal
+formula~\cite{timoshenko} to $4\times10^{-14}$ for 200 random thickness
+and modulus ratios. The model assumes perfect bonding and leaves out the
+in-plane stretch of the layer. At the mid-plane of the strip this stretch
+is 0.05\% to 0.25\%, and it changes the end shortening by less than 3\%.
+
+The strain limits the added stiffness. Re-running the final design for
+$\alpha$ from 0 to 0.25 (both patches, as in Table~\ref{tab:alpha})
+puts the 1\% strain at $\alpha^*=0.11$. Below that the holding force
+rises (0.54~N at $\alpha=0.1$) and the closing gets slightly faster, so
+only the strain limits $\alpha$. For each modulus ratio $E_a/E$ I then
+searched all layer thicknesses for the smallest $\epsilon_a$ that gives
+the command with $\alpha\le\alpha^*$ (Fig.~\ref{fig:actuator}). A
+compliant layer has to be thick and strain a lot: 30\% at
+$E_a/E=10^{-3}$. A stiff layer has to be thin to stay within $\alpha^*$,
+and then the two conditions fix the strain. For a thin layer with
+$p=E_at_a/(Eh)$, Eq.~(\ref{eq:lam}) reduces to $\alpha=3p/(1+p)$ and
+$\kappa_fh=6p\,\epsilon_a/(1+4p)$. The budget $\alpha^*$ then fixes
+$p=0.040$, and $\epsilon_a\ge\bar\kappa h(1+4p)/(6p)=7.3\%$ for any
+modulus.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.92\columnwidth]{figures/final_actuator.pdf}
+\caption{Least free actuation strain $\epsilon_a$ of a layer bonded to
+one face of the strip that gives the command of the final design, against
+its modulus ratio $E_a/E$ (top axis: $E_a$ for $E=3$~GPa). Solid: added
+stiffness $\alpha\le\alpha^*=0.11$, which keeps the strain limit; dashed:
+$\alpha\le1$, where the strain reaches 1.26\% (Table~\ref{tab:alpha}).
+Boxes: modulus and strain ranges of active materials from~\cite{madden}
+(dielectric elastomers: silicone left, acrylic right; the dark box is
+ferroelectric polymers). A material can give the command only where its
+box reaches above the curve.}
+\label{fig:actuator}
+\end{figure}
+
+\begin{table}[!t]
+\caption{Active Materials Against the Command of the Final Design}
+\label{tab:act}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.4pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+& \multicolumn{2}{c}{Listed~\cite{madden}} & \multicolumn{2}{c}{Needed} & \multicolumn{2}{c}{Rate (\%/s)}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
+Material & $E_a$ (GPa) & $\epsilon_a$ (\%) & $\epsilon_a$ (\%) & $t_a$ (mm) & listed & needed\\
+\midrule
+DE, silicone & $10^{-4}$--$10^{-3}$ & 20--120 & 43.6 & 1.95 & 34\,000 & 12\,600\\
+DE, acrylic & 0.001--0.003 & 20--380 & 30.5 & 1.28 & 450 & 8800\\
+IPMC & 0.05--0.1 & 0.5--3.3 & 11.3 & 0.25 & 3.3 & 3300\\
+Cond.\ polymer & 0.2--3 & 2--20 & 7.6 & 0.018 & 12 & 2200\\
+Ferroel.\ polymer & 0.4--1.2 & 3.5--7 & 7.9 & 0.044 & 2000 & 2300\\
+NiTi SMA & 20--83 & 1--8 & 7.3 & 0.0008 & 300 & 2100\\
+\bottomrule
+\end{tabular}
+\par\vspace{3pt}\noindent\parbox{\columnwidth}{\footnotesize Needed: least $\epsilon_a$ with
+$\alpha\le\alpha^*$ at the best modulus in the listed range, and the layer
+thickness used. Needed rate: that strain over the slowest ramp that still
+closes in 10~ms (3.5~ms). Listed values from the material tables
+of~\cite{madden}, except the lower strain bound of the elastomers and the
+strain range of NiTi, which are from its summary table (ferroelectric
+polymer rate at about 0.1\% strain; conducting polymer typical).}
+\end{table}
+
+Fig.~\ref{fig:actuator} places the active materials reviewed by Madden
+et al.~\cite{madden} against this curve, and Table~\ref{tab:act} gives
+the numbers. Dielectric elastomers have the strain, but they would need
+layers 1.3 to 1.9~mm thick, three to four times the strip, and kilovolt
+drive. NiTi shape-memory alloy reaches the required strain only at the
+top of its range, as a film about 1~$\mu$m thick working near 7\%
+strain, where its cycle life is short (about 300 cycles at
+5\%~\cite{madden}). Conducting polymers have the strain but are slow.
+Ionic polymer--metal composites and ferroelectric polymers fall short.
+
+Speed is the second problem. Slower ramps of the same command (2.35 to
+6.58~ms) still switch the strip and keep the strain below 1\%, but any
+ramp longer than 3.5~ms pushes the closing time past 10~ms. A 3.5~ms
+ramp needs a strain rate of about 2000\%/s for the stiff materials and
+9000 to 13\,000\%/s for the elastomers. Of the listed rates, only that
+of silicone elastomers is higher.
+
+\subsection{Strip Thickness}
+\label{sec:thickness}
+The thickness $h=0.5$~mm was fixed in the problem statement. To see how
+the design depends on it, I repeated the design for $h$ from 0.40 to
+0.80~mm with the span, width and material unchanged
+(\texttt{thickness.py}). For each $h$ the holding force fixes the end
+shortening, and the closing was evaluated at $\varepsilon_{\min}$ on an
+$11\times11$ grid of patch positions ($s_a=0.20$ to 0.40) and lengths
+($\ell_a=0.10$ to 0.30, the bounds of the main search). The force scale
+$EI/L^2$ grows as $h^3$, so a thinner strip needs a much larger end
+shortening. From 0.40 to 0.80~mm, $\varepsilon_{\min}$ falls from 5.46\%
+to 0.14\%. The arch height of the open state, which sets how far the
+gripper opens, falls from 14.6 to 2.2~mm (Table~\ref{tab:thick}).
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/final_thickness.pdf}
+\caption{Design against strip thickness (best patch on an $11\times11$
+grid at $\varepsilon_{\min}$, $N=40$). (a) Position and length of the
+patch with the least work that meets all requirements; shaded: no patch
+on the grid meets them. (b) Least work against the arch height of the
+open state, which sets the opening; labels give $h$. (c) Least free
+strain of a bonded active layer with $\alpha\le\alpha^*$, for a stiff
+($E_a/E=20$) and a compliant ($E_a/E=10^{-3}$) layer. Open markers are
+upper bounds: there the strain stays below 1\% for $\alpha\le2$, the
+largest value run. Star: the final design (Section~\ref{sec:actuator}).}
+\label{fig:thick}
+\end{figure*}
+
+\begin{table}[!t]
+\caption{Best Design for Each Strip Thickness}
+\label{tab:thick}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{@{}cccccccc@{}}
+\toprule
+$h$ & $\varepsilon_{\min}$ & $w_0$ & $W_{\rm act}$ & $\epsilon_{\max}$ & $t_{\rm close}$ & $\alpha^*$ & $\epsilon_a$\\
+(mm) & (\%) & (mm) & (mJ) & (\%) & (ms) & & (\%)\\
+\midrule
+0.40 & 5.46 & 14.6 & -- & (1.34) & -- & -- & --\\
+0.45 & 2.81 & 10.6 & -- & (1.11) & -- & -- & --\\
+0.50 & 1.53 & 7.83 & 0.285 & 0.988 & 7.19 & 0.06 & 13.4\\
+0.55 & 0.885 & 5.95 & 0.142 & 0.986 & 5.63 & 0.63 & 2.4\\
+0.60 & 0.540 & 4.62 & 0.088 & 0.930 & 5.08 & $>2$ & $\le1.5$\\
+0.70 & 0.238 & 3.00 & 0.041 & 0.814 & 4.59 & $>2$ & $\le1.3$\\
+0.80 & 0.135 & 2.15 & 0.031 & 0.683 & 4.19 & $>2$ & $\le1.0$\\
+\bottomrule
+\end{tabular}
+\par\vspace{3pt}\noindent\parbox{\columnwidth}{\footnotesize In
+parentheses: least strain on the grid, where no patch meets all
+requirements. $\epsilon_a$: least free strain of a stiff layer
+($E_a/E=20$) with $\alpha\le\alpha^*$.}
+\end{table}
+
+Below 0.5~mm no patch on the grid meets all requirements; the least
+strain is 1.34\% at 0.40~mm and 1.11\% at 0.45~mm. From 0.5~mm up, the
+best patch stays near the quarter point, at $s_a=0.26$ to 0.28
+(Fig.~\ref{fig:thick}a), the same placement as in
+Section~\ref{sec:space}. The strain limit sets the patch length. The
+shortest patch always needs the least work, but below 0.7~mm it strains
+the strip by more than 1\%, so the best patch that meets the limit gets
+longer as the strip gets thinner. A thicker strip needs much less work,
+0.031~mJ at 0.8~mm against 0.285~mJ at 0.5~mm, and closes faster, in 4.2
+instead of 7.2~ms (Fig.~\ref{fig:thick}b). It also leaves more room for
+the actuator. With the stiffness scan of Section~\ref{sec:actuator}, the
+budget $\alpha^*$ grows from 0.06 at 0.5~mm to 0.63 at 0.55~mm. From
+0.6~mm up the strain stays below 1\% for every $\alpha$ up to 2. The free
+strain that a stiff layer needs ($E_a/E=20$, about NiTi on this polymer)
+falls from 13\% to 2.4\% and then below 1.5\% (Fig.~\ref{fig:thick}c).
+At 0.5~mm the best grid patch has slightly less strain margin than the
+final design (0.988\% against 0.973\%), and it needs 13\% free strain
+instead of 7.3\%.
+
+A thick strip pays for this with a smaller opening, because it holds
+0.5~N with a much flatter arch. The requirements in
+Section~\ref{sec:problem} set no opening. The 0.5~mm strip, the thinnest
+that meets the strain limit, gives the widest opening of the feasible
+strips (7.8~mm) but also the largest work and the hardest actuator. A
+requirement on the opening, or the choice of an actuator material, would
+fix $h$. A 0.55~mm strip, for example, still opens 6.0~mm, needs half the
+work, and needs a stiff layer with 2.4\% free strain.
+
+\section{Verification}
+\label{sec:verif}
+Table~\ref{tab:verif} lists the checks. I ran them again with the final
+code; they use $N=80$ unless stated otherwise.
+
+\begin{table}[!t]
+\caption{Verification Summary}
+\label{tab:verif}
+\centering
+\begin{tabular}{@{}lr@{}}
+\toprule
+Check & Difference\\
+\midrule
+Gradient, Hessian vs.\ course routines & $3\times10^{-16}$\\
+Gradient, Hessian vs.\ finite differences & $3\times10^{-8}$\\
+$w_0$ vs.\ elastica, $\varepsilon=0.2$--$5\%$ & $+0.03\%$\\
+Axial force vs.\ elastica, $\varepsilon=0.2$--$5\%$ & $-0.04\%$\\
+Midpoint snap force vs.\ \cite{pandey}, $\varepsilon=1\%$ & $+0.29\%$\\
+Asymmetric-branch slope vs.\ \cite{pandey} & $+0.41\%$\\
+Energy barrier vs.\ two-mode estimate & $+0.40\%$\\
+Off-center critical force vs.\ \cite{yan}, 14 cases & $\le2.8\%$\\
+Lowest frequency of the arch vs.\ beam theory & $-0.23\%$\\
+Snap-time exponent vs.\ \cite{gomez} ($-1/4$) & $-0.273$\\
+Energy error of the trapezoidal rule, one snap & $+0.05\%$\\
+Final design, $N=40$ vs.\ $160$ & $\le2.1\%$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textit{Statics.} The exact elastica of a clamped strip consists of four
+quarter-waves, which gives $\varepsilon=2(1-E(k)/K(k))$, $w_0/L=k/K(k)$,
+and $PL^2/EI=16K(k)^2$, with $K$ and $E$ the complete elliptic integrals.
+With the axial strain $P/EA$ subtracted from $\varepsilon$, the simulated
+midpoint height and clamp force agree with these values within 0.03\%
+and 0.04\% from $\varepsilon=0.2\%$ to $5\%$. Figure~\ref{fig:pf}(a)
+shows the midpoint force under displacement control: the arch first
+deforms symmetrically and then switches to the asymmetric mode. Pandey et
+al.\ \cite{pandey} give the critical force
+$F_{\rm cr}L^2/EI=129.53\,(\varepsilon-80.76\,S)^{1/2}$, with
+$S=h^2/(12L^2)$, and the linear asymmetric branch
+$FL^2/EI=207.75\,w/L$. The simulated peak is 0.29\% above their critical
+force, and the simulated slope of the asymmetric branch is 0.41\% above
+theirs. Figure~\ref{fig:pf}(b) shows the critical force under force
+control at seven positions $x_F$ and two end shortenings. It stays within
+2.8\% of the two-mode model of Yan et al.\ \cite{yan}. The largest
+differences are near the clamps, where two modes describe the shape less
+well.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.92\columnwidth]{figures/val_pointforce.pdf}
+\caption{Point-force snap-through, $N=80$. (a) Midpoint force under
+displacement control, $\varepsilon=1\%$; dashed lines: the critical force
+and the asymmetric-branch slope of \cite{pandey}. (b) Critical force
+under force control at position $x_F$: simulation and the model of
+\cite{yan}.}
+\label{fig:pf}
+\end{figure}
+
+\textit{Dynamics.} The lowest vibration mode of the buckled arch is
+antisymmetric. For a clamped beam with the axial load $4\pi^2EI/L^2$ its
+frequency is $44.36/t^*$, independent of $\varepsilon$. The simulation
+gives $44.26/t^*$ at $N=80$ and $44.31/t^*$ at $N=160$. When the command
+is stepped from the trigger to $(1+\delta)\bar\kappa_{\rm trig}$ without
+damping, the snap time grows as $\delta^{-0.273}$ for $\delta\le0.03$;
+Gomez et al.\ predict $\delta^{-1/4}$ for the slow passage near a fold
+\cite{gomez}. In a snap with damping, the sum of elastic, kinetic, and
+dissipated energy stays constant within 0.05\% with the trapezoidal rule.
+
+\textit{Convergence of the final design.} Figure~\ref{fig:conv} shows
+the measures of the final design versus time step and number of edges.
+Reducing $\Delta t$ from $t^*/4000$ to $t^*/16000$ changes
+$t_{\rm close}$ by 0.08\% and $\epsilon_{\max}$ by 0.19\%. Going from
+$N=40$ to $160$ edges changes the trigger curvature by 0.08\%, the work
+by 1.3\%, the holding force by 0.8\%, and the strain by 2.0\%. The strain
+converges less smoothly because its peak sits at whichever node bends
+most during the vibration; this is why the search uses the mesh margin
+$\rho$. At $N=80$ the strain of the final design is 1.001\% with
+$\Delta t=t^*/4000$ and 0.998\% with $\Delta t=t^*/8000$
+(Table~\ref{tab:opt}).
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.92\columnwidth]{figures/val_convergence_final.pdf}
+\caption{Convergence for the final design. (a) Closing time and largest
+strain versus time step, $N=40$, normalized by the values at
+$\Delta t=t^*/16000$. (b) Measures versus number of edges, normalized by
+the values at $N=160$; $\Delta t=t^*/4000$.}
+\label{fig:conv}
+\end{figure}
+
+\section{Discussion and Conclusion}
+\label{sec:discussion}
+The results support two of the hypotheses in my proposal. An offset
+patch needs much less work than a central one. Near the quarter point
+the strip already curves the way the patch pushes it, so the patch helps
+the asymmetric snapping mode instead of working against the whole arch.
+The holding force is the active constraint: a stiffer arch holds better
+but also costs more to switch, and both the work and the strain grow
+with end shortening. The third hypothesis was only partly right. The
+snap does slow down near the threshold (Section~\ref{sec:verif}), but
+with $\delta=0.1$ all relevant designs close within 10~ms, so the
+closing time never limits the design. The strain does, and the strain
+depends on the dynamics, first during the snap and then in the vibration
+after it.
+
+Two things follow for design. A quasi-static rule, or a simulation that
+stops when the strip arrives, underestimates the strain. Here the
+difference was 0.05 to 0.16 percentage points, enough to cross the
+limit. The drive matters as well. A pulse that ends at the end of the
+stroke closes the gripper fully, settles it, and lowers the strain. For
+a fixed-time pulse the good window is only about 1~ms wide, so a
+velocity sign is easier to use than a timer.
+
+The model is planar. Twisting and width effects, such as the
+anticlastic curvature of a wide strip, are missing, so the width scaling
+of the wide-strip design holds exactly here but only approximately in a
+real strip. The damping (2\% of critical, mass-proportional) is assumed,
+and the settling times depend strongly on it. The actuator is an ideal
+curvature source. Section~\ref{sec:actuator} shows what this hides: a
+bonded layer may stiffen the patch by only 11\% before the strain limit
+is reached, and it then needs at least 7.3\% free strain within about
+3.5~ms, which none of the materials in~\cite{madden} gives with margin
+at its listed rate. A slightly thicker strip
+(Section~\ref{sec:thickness}) or another kind of drive would make the
+actuator much easier to build. The gripped object and the contact with
+it are not modeled, and there is no experiment yet. Filming a strip with
+a bonded patch with a high-speed camera would test the vibration and the
+switch-off window directly. The neural-network surrogate considered in
+the midterm report was not needed: at $\varepsilon_{\min}$ the search
+space is two-dimensional and one evaluation takes a few seconds.
+
+To conclude, I used a planar DER model, checked against analytical and
+published results, to place and drive the actuator of a bistable buckled
+strip for a fast soft gripper. The largest strain can occur after the
+strip has closed, so the closing has to be simulated past the snap. A
+pulse that ends when the midpoint stops settles the strip in the closed
+state and lowers the strain. With the holding force as the active
+constraint, the best patch sits near the quarter point. The final design
+closes in 7.2~ms, holds 0.50~N, stays at 0.97\% strain (0.998\% on a
+finer mesh), and needs 0.29~mJ, 12 times less than a centered patch. A
+14\% wider strip with the patch at $s_a=0.29$, $\ell_a=0.18$ meets all
+requirements under the expected errors. A bonded actuator layer would
+need at least 7.3\% free strain on the 0.5~mm strip; a 0.55 to 0.6~mm
+strip cuts this to 2.4\% or less and the work by half or more, at the
+cost of a smaller opening. The next steps are to choose the actuator and
+the strip thickness together, with the patch stiffness and the actuator
+dynamics in the search, and to test the design experimentally.
+
+\input{bib.tex}
+\end{document}
