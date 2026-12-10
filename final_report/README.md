@@ -1,8 +1,6 @@
 # Final report
 
-`FinalReport.pdf` and `Presentation.pdf` are the submission files. The
-LaTeX source of the report (IEEE conference template, `ieeeconf.cls`) is in
-[`latex/`](latex/).
+`FinalReport.pdf` and `Presentation.pdf` are the submission files.
 
 ## Reports and code
 
