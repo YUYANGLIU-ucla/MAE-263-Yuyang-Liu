@@ -35,11 +35,3 @@ To redraw the report figures from the saved results:
 ```bash
 python3 make_figures_final.py
 ```
-
-## Build the report
-
-```bash
-cd final_report/latex
-pdflatex FinalReport.tex
-pdflatex FinalReport.tex
-```
