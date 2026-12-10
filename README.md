@@ -24,8 +24,7 @@ and Soft Robots* (Fall 2026).
 - [Presentation slides](final_report/Presentation.pdf)
 
 The simulation code is in [`Project_code/`](Project_code/). The submission
-folder is [`final_report/`](final_report/). The LaTeX source of each report
-is next to its PDF.
+folder is [`final_report/`](final_report/).
 
 Each homework folder has its own code and run instructions. Course handouts
 and lecture files are not redistributed here. The few course routines that
