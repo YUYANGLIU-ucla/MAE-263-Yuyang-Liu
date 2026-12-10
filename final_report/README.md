@@ -7,8 +7,6 @@ be and how to drive it, so that the strip closes within 10 ms, holds 0.5 N
 and stays below 1% bending strain with the least actuator work.
 
 ## Contents of this folder
-
-|---|---|
 | `FinalReport.pdf` | Final report (8 pages, IEEE conference template): model, algorithms, results, verification and discussion |
 | `Presentation.pdf` | Slides of the 10-minute final presentation (12 slides) |
 
